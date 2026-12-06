@@ -244,7 +244,7 @@ KDGui::KeyboardModifiers mapModifiers(NSEventModifierFlags flags)
 
 - (void)windowDidResize:(NSNotification *)notification
 {
-    const NSRect contentRect = [m_platformWindow->nativeWindow() frame];
+    const NSRect contentRect = [[m_platformWindow->nativeWindow() contentView] frame];
     const auto width = static_cast<uint32_t>(contentRect.size.width);
     const auto height = static_cast<uint32_t>(contentRect.size.height);
     m_platformWindow->handleResize(width, height);
