@@ -51,7 +51,6 @@ jobs:
           - windows-11-arm
           - windows-2022
           - windows-2025
-          - macos-14
           - macos-15
           - macos-26
         build_type:
