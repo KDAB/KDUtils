@@ -23,28 +23,79 @@ set(HEADERS
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    list(
-        APPEND
-        SOURCES
-        platform/linux/xcb/linux_xcb_clipboard.cpp
-        platform/linux/xcb/linux_xcb_platform_event_loop.cpp
-        platform/linux/xcb/linux_xcb_platform_integration.cpp
-        platform/linux/xcb/linux_xcb_platform_window.cpp
-        platform/linux/xcb/linux_xkb_keyboard.cpp
-        platform/linux/common/linux_xkb.cpp
-        platform/linux/common/linux_xkb_keyboard_map.cpp
+    # libxkbcommon keymap helpers, shared by the XCB and Wayland backends (no X11 dependency)
+    find_package(XKB REQUIRED)
+    list(APPEND SOURCES platform/linux/common/linux_xkb.cpp platform/linux/common/linux_xkb_keyboard_map.cpp)
+    list(APPEND HEADERS platform/linux/common/linux_xkb.h platform/linux/common/linux_xkb_keyboard_map.h)
+
+    # XCB is optional: Wayland-only systems (e.g. embedded Yocto images without x11) have no libxcb
+    find_package(
+        XCB
+        COMPONENTS XKB
+        QUIET
     )
-    list(
-        APPEND
-        HEADERS
-        platform/linux/xcb/linux_xcb_clipboard.h
-        platform/linux/xcb/linux_xcb_platform_event_loop.h
-        platform/linux/xcb/linux_xcb_platform_integration.h
-        platform/linux/xcb/linux_xcb_platform_window.h
-        platform/linux/xcb/linux_xkb_keyboard.h
-        platform/linux/common/linux_xkb.h
-        platform/linux/common/linux_xkb_keyboard_map.h
+    if(XCB_FOUND)
+        list(
+            APPEND
+            SOURCES
+            platform/linux/xcb/linux_xcb_clipboard.cpp
+            platform/linux/xcb/linux_xcb_platform_event_loop.cpp
+            platform/linux/xcb/linux_xcb_platform_integration.cpp
+            platform/linux/xcb/linux_xcb_platform_window.cpp
+            platform/linux/xcb/linux_xkb_keyboard.cpp
+        )
+        list(
+            APPEND
+            HEADERS
+            platform/linux/xcb/linux_xcb_clipboard.h
+            platform/linux/xcb/linux_xcb_platform_event_loop.h
+            platform/linux/xcb/linux_xcb_platform_integration.h
+            platform/linux/xcb/linux_xcb_platform_window.h
+            platform/linux/xcb/linux_xkb_keyboard.h
+        )
+    endif()
+
+    # Wayland
+    find_package(
+        Wayland
+        COMPONENTS Client Cursor
+        QUIET
     )
+    find_package(WaylandProtocols QUIET)
+    find_package(WaylandScanner QUIET)
+
+    set(WAYLAND_FOUND FALSE)
+    if(Wayland_FOUND
+       AND WaylandProtocols_FOUND
+       AND WaylandScanner_FOUND
+    )
+        set(WAYLAND_FOUND TRUE)
+
+        list(
+            APPEND
+            HEADERS
+            platform/linux/wayland/linux_wayland_clipboard.h
+            platform/linux/wayland/linux_wayland_platform_integration.h
+            platform/linux/wayland/linux_wayland_platform_event_loop.h
+            platform/linux/wayland/linux_wayland_platform_window.h
+            platform/linux/wayland/linux_wayland_platform_input.h
+            platform/linux/wayland/linux_wayland_platform_output.h
+        )
+        list(
+            APPEND
+            SOURCES
+            platform/linux/wayland/linux_wayland_clipboard.cpp
+            platform/linux/wayland/linux_wayland_platform_integration.cpp
+            platform/linux/wayland/linux_wayland_platform_event_loop.cpp
+            platform/linux/wayland/linux_wayland_platform_window.cpp
+            platform/linux/wayland/linux_wayland_platform_input.cpp
+            platform/linux/wayland/linux_wayland_platform_output.cpp
+        )
+    endif()
+
+    if(NOT XCB_FOUND AND NOT WAYLAND_FOUND)
+        message(FATAL_ERROR "KDGui: neither XCB nor Wayland (client, cursor, protocols and scanner) was found")
+    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     list(
         APPEND
@@ -112,48 +163,19 @@ target_link_libraries(
 )
 
 if(${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
-    find_package(XKB REQUIRED)
-    find_package(
-        XCB
-        COMPONENTS XKB
-        REQUIRED
-    )
     target_compile_definitions(KDGui PRIVATE PLATFORM_LINUX)
-    target_include_directories(KDGui PRIVATE ${XCB_INCLUDE_DIRS} ${XKB_INCLUDE_DIRS})
-    target_link_libraries(KDGui PRIVATE ${XCB_LIBRARIES} ${XKB_LIBRARIES})
+    target_include_directories(KDGui PRIVATE ${XKB_INCLUDE_DIRS})
+    target_link_libraries(KDGui PRIVATE ${XKB_LIBRARY})
 
-    set(KDGUI_PLATFORM_XCB ON)
+    if(XCB_FOUND)
+        target_compile_definitions(KDGui PRIVATE PLATFORM_XCB)
+        target_include_directories(KDGui PRIVATE ${XCB_INCLUDE_DIRS})
+        # libxkbcommon-x11 is only used by the XCB backend
+        target_link_libraries(KDGui PRIVATE ${XCB_LIBRARIES} ${XKB_X11_LIBRARY})
+        set(KDGUI_PLATFORM_XCB ON)
+    endif()
 
-    find_package(
-        Wayland
-        COMPONENTS Client Cursor
-        QUIET
-    )
-    find_package(WaylandProtocols QUIET)
-    find_package(WaylandScanner QUIET)
-
-    if(${Wayland_FOUND}
-       AND ${WaylandProtocols_FOUND}
-       AND ${WaylandScanner_FOUND}
-    )
-        target_compile_definitions(KDGui PRIVATE PLATFORM_WAYLAND)
-
-        set(WAYLAND_HEADERS
-            platform/linux/wayland/linux_wayland_clipboard.h
-            platform/linux/wayland/linux_wayland_platform_integration.h
-            platform/linux/wayland/linux_wayland_platform_event_loop.h
-            platform/linux/wayland/linux_wayland_platform_window.h
-            platform/linux/wayland/linux_wayland_platform_input.h
-            platform/linux/wayland/linux_wayland_platform_output.h
-        )
-        set(WAYLAND_SOURCES
-            platform/linux/wayland/linux_wayland_clipboard.cpp
-            platform/linux/wayland/linux_wayland_platform_integration.cpp
-            platform/linux/wayland/linux_wayland_platform_event_loop.cpp
-            platform/linux/wayland/linux_wayland_platform_window.cpp
-            platform/linux/wayland/linux_wayland_platform_input.cpp
-            platform/linux/wayland/linux_wayland_platform_output.cpp
-        )
+    if(WAYLAND_FOUND)
         ecm_add_wayland_client_protocol(
             WAYLAND_SOURCES
             BASENAME
@@ -182,12 +204,11 @@ if(${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
             PROTOCOL
             ${WaylandProtocols_DATADIR}/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
         )
-        target_sources(KDGui PRIVATE ${WAYLAND_SOURCES} ${WAYLAND_HEADERS})
+
+        target_sources(KDGui PRIVATE ${WAYLAND_SOURCES})
+        target_compile_definitions(KDGui PRIVATE PLATFORM_WAYLAND)
         target_include_directories(KDGui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-
         target_link_libraries(KDGui PRIVATE Wayland::Client Wayland::Cursor)
-
-        list(APPEND HEADERS ${WAYLAND_HEADERS})
         set(KDGUI_PLATFORM_WAYLAND ON)
     endif()
 endif()
