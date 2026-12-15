@@ -11,7 +11,9 @@
 
 #include "gui_application.h"
 #if defined(PLATFORM_LINUX)
+#if defined(PLATFORM_XCB)
 #include <KDGui/platform/linux/xcb/linux_xcb_platform_integration.h>
+#endif
 #if defined(PLATFORM_WAYLAND)
 #include <KDGui/platform/linux/wayland/linux_wayland_platform_integration.h>
 #endif
@@ -38,12 +40,20 @@ std::unique_ptr<KDGui::AbstractGuiPlatformIntegration> createLinuxIntegration()
         prefersXcb = std::string_view{ preferredPlatform } == "xcb"; // NOLINT(clang-analyzer-deadcode.DeadStores)
     }
 
-#if defined(PLATFORM_WAYLAND)
+#if defined(PLATFORM_WAYLAND) && defined(PLATFORM_XCB)
     if (LinuxWaylandPlatformIntegration::checkAvailable() && !prefersXcb)
         return std::make_unique<LinuxWaylandPlatformIntegration>();
     else
-#endif
         return std::make_unique<LinuxXcbPlatformIntegration>();
+#elif defined(PLATFORM_WAYLAND)
+    (void)prefersXcb;
+    return std::make_unique<LinuxWaylandPlatformIntegration>();
+#elif defined(PLATFORM_XCB)
+    (void)prefersXcb;
+    return std::make_unique<LinuxXcbPlatformIntegration>();
+#else
+#error "KDGui on Linux needs XCB or Wayland"
+#endif
 }
 #endif
 } // namespace
